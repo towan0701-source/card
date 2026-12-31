@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SYNAPSE CLASH - オリジナルオンラインカード対戦</title>
+  <title>SYNAPSE CLASH - デッキ構築対応オンラインカード対戦</title>
   <style>
     * { box-sizing: border-box; }
     body {
       font-family: 'Segoe UI', sans-serif;
       background: #0f172a;
       color: #f8fafc;
-      max-width: 720px;
+      max-width: 760px;
       margin: 20px auto;
       text-align: center;
       padding: 0 15px;
     }
     h1 { color: #38bdf8; letter-spacing: 2px; margin-bottom: 5px; font-size: 26px; }
-    .subtitle { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    .subtitle { color: #94a3b8; font-size: 13px; margin-bottom: 15px; }
     .top-bar {
       display: flex;
       justify-content: space-between;
@@ -82,29 +82,35 @@
       font-size: 14px;
       line-height: 1.6;
     }
-    .hand-area {
+    .hand-area, .deck-pool {
       display: flex;
       justify-content: center;
       gap: 10px;
       flex-wrap: wrap;
     }
     .card {
-      width: 150px;
+      width: 155px;
       background: linear-gradient(145deg, #1e293b, #0f172a);
       border: 2px solid #475569;
       border-radius: 12px;
       padding: 12px 10px;
       cursor: pointer;
-      transition: transform 0.15s, border-color 0.15s;
+      transition: transform 0.15s, border-color 0.15s, box-shadow 0.15s;
       text-align: left;
       position: relative;
+      user-select: none;
     }
     .card:hover:not(.disabled) {
-      transform: translateY(-6px);
+      transform: translateY(-5px);
       border-color: #38bdf8;
       box-shadow: 0 6px 15px rgba(56, 189, 248, 0.3);
     }
     .card.disabled { opacity: 0.4; cursor: not-allowed; }
+    .card.selected {
+      border-color: #facc15;
+      background: linear-gradient(145deg, #27272a, #18181b);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.4);
+    }
     .card-cost {
       position: absolute;
       top: 8px;
@@ -121,8 +127,8 @@
       font-size: 13px;
     }
     .card-type { font-size: 11px; color: #38bdf8; font-weight: bold; }
-    .card-name { font-size: 15px; font-weight: bold; margin: 4px 0; color: #fff; }
-    .card-desc { font-size: 11px; color: #94a3b8; line-height: 1.3; }
+    .card-name { font-size: 14px; font-weight: bold; margin: 4px 0; color: #fff; }
+    .card-desc { font-size: 11px; color: #94a3b8; line-height: 1.35; }
     button.ctrl {
       background: #334155;
       color: #fff;
@@ -131,14 +137,36 @@
       border-radius: 6px;
       cursor: pointer;
       font-size: 12px;
+      font-weight: bold;
     }
     button.ctrl:hover { background: #475569; }
+    button.primary {
+      background: #0284c7;
+      color: #fff;
+      border: none;
+      padding: 10px 24px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      font-weight: bold;
+      margin-top: 15px;
+    }
+    button.primary:disabled { opacity: 0.4; cursor: not-allowed; }
+    button.primary:hover:not(:disabled) { background: #0369a1; }
+    .deck-panel {
+      background: #1e293b;
+      padding: 18px;
+      border-radius: 12px;
+      border: 1px solid #334155;
+      margin-bottom: 20px;
+    }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
   <h1>SYNAPSE CLASH</h1>
-  <div class="subtitle">心理戦×同時出しオンラインカードバトル</div>
+  <div class="subtitle">4枚デッキ構築 × 同時出し心理戦カードバトル</div>
 
   <div class="top-bar">
     <div>
@@ -150,31 +178,45 @@
     </div>
     <div>TURN: <strong id="turnDisplay">1</strong></div>
     <div>
+      <button class="ctrl" onclick="toggleDeckBuilder()">デッキ編成</button>
       <button class="ctrl" onclick="requestSync()">同期</button>
       <button class="ctrl" onclick="sendReset()">リセット</button>
     </div>
   </div>
 
-  <div class="arena">
-    <div class="player-box" id="boxP1">
-      <div><strong>PLAYER 1</strong> <span id="tagP1"></span></div>
-      <div class="hp-bar-bg"><div class="hp-bar" id="barP1" style="width: 100%;"></div></div>
-      <div>HP: <span id="hpP1">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP1">3</span></span></div>
-      <div class="field-card" id="fieldP1">待機中...</div>
-    </div>
-
-    <div class="player-box" id="boxP2">
-      <div><strong>PLAYER 2</strong> <span id="tagP2"></span></div>
-      <div class="hp-bar-bg"><div class="hp-bar" id="barP2" style="width: 100%;"></div></div>
-      <div>HP: <span id="hpP2">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP2">3</span></span></div>
-      <div class="field-card" id="fieldP2">待機中...</div>
-    </div>
+  <!-- デッキ編成画面（全10種から4種選択・localStorage保存） -->
+  <div id="deckBuilderView" class="deck-panel hidden">
+    <h3 style="margin-top: 0; color: #facc15;">▼ マイデッキ編成（全10種から4種類を選択）</h3>
+    <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 12px;">
+      選択中: <strong id="selectedCount" style="color: #38bdf8;">4</strong> / 4 種類（選んだ4枚がそのまま毎ターンの手札になります）
+    </p>
+    <div class="deck-pool" id="deckPool"></div>
+    <button class="primary" id="saveDeckBtn" onclick="saveDeckAndClose()">この4枚でバトルへ！</button>
   </div>
 
-  <div class="log-box" id="battleLog">Supabaseに接続中...</div>
+  <!-- バトル画面 -->
+  <div id="battleView">
+    <div class="arena">
+      <div class="player-box" id="boxP1">
+        <div><strong>PLAYER 1</strong> <span id="tagP1"></span></div>
+        <div class="hp-bar-bg"><div class="hp-bar" id="barP1" style="width: 100%;"></div></div>
+        <div>HP: <span id="hpP1">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP1">3</span></span></div>
+        <div class="field-card" id="fieldP1">待機中...</div>
+      </div>
 
-  <div style="margin-bottom: 8px; font-size: 13px; color: #cbd5e1;">▼ あなたの手札（1枚選んでセット）</div>
-  <div class="hand-area" id="handArea"></div>
+      <div class="player-box" id="boxP2">
+        <div><strong>PLAYER 2</strong> <span id="tagP2"></span></div>
+        <div class="hp-bar-bg"><div class="hp-bar" id="barP2" style="width: 100%;"></div></div>
+        <div>HP: <span id="hpP2">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP2">3</span></span></div>
+        <div class="field-card" id="fieldP2">待機中...</div>
+      </div>
+    </div>
+
+    <div class="log-box" id="battleLog">Supabaseに接続中...</div>
+
+    <div style="margin-bottom: 8px; font-size: 13px; color: #cbd5e1;">▼ あなたのマイデッキ手札（1枚選んでセット）</div>
+    <div class="hand-area" id="handArea"></div>
+  </div>
 
   <script>
     // ★ここを自分のSupabaseの情報に書き換えてください
@@ -187,41 +229,45 @@
     sdkScript.onload = startApp;
     document.head.appendChild(sdkScript);
 
-    // カードマスターデータ（全6種）
+    // 全10種類のオリジナルカードデータベース
     const CARD_DB = {
-      strike:  { id: 'strike',  name: '⚔️ ストライク',     cost: 1, type: '打撃', desc: '相手に3ダメージ。ガードされると防がれる。' },
-      guard:   { id: 'guard',   name: '🛡️ イージスガード', cost: 1, type: '防御', desc: '打撃・崩し以外を防御。打撃を防ぐとEN+1！' },
-      break:   { id: 'break',   name: '💥 ガードブレイク', cost: 2, type: '崩し', desc: '相手に3ダメージ。相手がガード中なら6ダメージ！' },
-      overdrv: { id: 'overdrv', name: '⚡ オーバードライブ', cost: 4, type: '必殺', desc: 'ガード不能の7ダメージを与える極大レーザー。' },
+      strike:  { id: 'strike',  name: '⚔️ ストライク',     cost: 1, type: '打撃', desc: '相手に3ダメージ。ガード・反射で防がれる。' },
+      quick:   { id: 'quick',   name: '💨 クイックエッジ', cost: 1, type: '速攻', desc: '先制2ダメージ。相手が補助・回復中なら4ダメージ！' },
+      guard:   { id: 'guard',   name: '🛡️ イージスガード', cost: 1, type: '防御', desc: '打撃・速攻・猛毒を防御。防ぐと自分のEN+1！' },
+      mirror:  { id: 'mirror',  name: '🪞 リフレクト',     cost: 2, type: '反射', desc: '相手の攻撃(打撃/速攻/必殺)を跳ね返し同値ダメージ！' },
+      break:   { id: 'break',   name: '💥 ガードブレイク', cost: 2, type: '崩し', desc: '相手に3ダメージ。ガード・反射中なら6ダメージ！' },
+      drain:   { id: 'drain',   name: '🧛 エナジードレイン', cost: 2, type: '吸収', desc: '相手に2ダメージ与え、相手のENを1奪って自分に加える。' },
+      poison:  { id: 'poison',  name: '☠️ ヴェノムダート', cost: 2, type: '妨害', desc: 'ガード不可の2ダメージ＋相手の次のEN回復を-1する。' },
       charge:  { id: 'charge',  name: '🔋 エネルギー充填', cost: 0, type: '補助', desc: 'ENを+3回復する。このターンは無防備。' },
-      repair:  { id: 'repair',  name: '💚 ナノリペア',     cost: 2, type: '回復', desc: '自分のHPを5回復する。' }
+      repair:  { id: 'repair',  name: '💚 ナノリペア',     cost: 2, type: '回復', desc: '自分のHPを5回復する。' },
+      overdrv: { id: 'overdrv', name: '⚡ オーバードライブ', cost: 4, type: '必殺', desc: 'ガード貫通の7ダメージを与える極大レーザー（反射はされる）。' }
     };
 
-    const DECK_TEMPLATE = ['strike', 'strike', 'guard', 'guard', 'break', 'break', 'overdrv', 'charge', 'repair'];
+    const ALL_CARD_IDS = Object.keys(CARD_DB);
+    const DEFAULT_DECK = ['strike', 'guard', 'break', 'charge'];
+
     let supabaseClient, channel, isSubscribed = false;
 
     const defaultState = {
       p1Hp: 20, p2Hp: 20,
       p1En: 3,  p2En: 3,
+      p1EnDebuff: 0, p2EnDebuff: 0,
       p1Card: null, p2Card: null,
       turn: 1,
-      log: '手札からカードを1枚選んでください！（毎ターンEN+2）'
+      log: 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）'
     };
 
-    let myHand = JSON.parse(sessionStorage.getItem('sc_hand')) || drawInitialHand();
+    // デッキはlocalStorageに永続保存（ブラウザを閉じても残る）
+    let myDeck = JSON.parse(localStorage.getItem('sc_custom_deck')) || [...DEFAULT_DECK];
+    let tempDeck = [...myDeck];
+
     let state = JSON.parse(sessionStorage.getItem('sc_state')) || { ...defaultState };
     const savedRole = sessionStorage.getItem('sc_role');
     if (savedRole) document.getElementById('playerSelect').value = savedRole;
 
-    function drawInitialHand() {
-      const hand = Array.from({ length: 4 }, () => DECK_TEMPLATE[Math.floor(Math.random() * DECK_TEMPLATE.length)]);
-      sessionStorage.setItem('sc_hand', JSON.stringify(hand));
-      return hand;
-    }
-
     function startApp() {
       supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-      channel = supabaseClient.channel('synapse-clash-room', { config: { broadcast: { self: true } } });
+      channel = supabaseClient.channel('synapse-clash-v2', { config: { broadcast: { self: true } } });
 
       channel
         .on('broadcast', { event: 'play_card' }, ({ payload }) => {
@@ -250,7 +296,6 @@
         })
         .on('broadcast', { event: 'reset' }, () => {
           state = { ...defaultState };
-          myHand = drawInitialHand();
           saveAndRender();
         })
         .subscribe((status) => {
@@ -261,68 +306,157 @@
         });
     }
 
-    function selectCard(handIndex) {
+    // デッキ編成UIの開閉
+    function toggleDeckBuilder() {
+      const builder = document.getElementById('deckBuilderView');
+      const battle = document.getElementById('battleView');
+      const isHidden = builder.classList.contains('hidden');
+
+      if (isHidden) {
+        tempDeck = [...myDeck];
+        renderDeckPool();
+        builder.classList.remove('hidden');
+        battle.classList.add('hidden');
+      } else {
+        builder.classList.add('hidden');
+        battle.classList.remove('hidden');
+      }
+    }
+
+    function renderDeckPool() {
+      const pool = document.getElementById('deckPool');
+      pool.innerHTML = '';
+      ALL_CARD_IDS.forEach(id => {
+        const c = CARD_DB[id];
+        const isSelected = tempDeck.includes(id);
+        const div = document.createElement('div');
+        div.className = 'card' + (isSelected ? ' selected' : '');
+        div.innerHTML = `
+          <div class="card-cost">${c.cost}</div>
+          <div class="card-type">${c.type}</div>
+          <div class="card-name">${c.name}</div>
+          <div class="card-desc">${c.desc}</div>
+        `;
+        div.onclick = () => {
+          if (tempDeck.includes(id)) {
+            tempDeck = tempDeck.filter(item => item !== id);
+          } else if (tempDeck.length < 4) {
+            tempDeck.push(id);
+          }
+          renderDeckPool();
+        };
+        pool.appendChild(div);
+      });
+
+      document.getElementById('selectedCount').innerText = tempDeck.length;
+      document.getElementById('saveDeckBtn').disabled = (tempDeck.length !== 4);
+    }
+
+    function saveDeckAndClose() {
+      if (tempDeck.length !== 4) return;
+      myDeck = [...tempDeck];
+      localStorage.setItem('sc_custom_deck', JSON.stringify(myDeck));
+      toggleDeckBuilder();
+      saveAndRender();
+    }
+
+    function selectCard(cardId) {
       if (!isSubscribed) return;
       const me = document.getElementById('playerSelect').value;
       if ((me === 'p1' && state.p1Card) || (me === 'p2' && state.p2Card)) return;
 
-      const cardId = myHand[handIndex];
       const myEn = me === 'p1' ? state.p1En : state.p2En;
       if (myEn < CARD_DB[cardId].cost) return;
-
-      myHand.splice(handIndex, 1);
-      myHand.push(DECK_TEMPLATE[Math.floor(Math.random() * DECK_TEMPLATE.length)]);
-      sessionStorage.setItem('sc_hand', JSON.stringify(myHand));
 
       channel.send({ type: 'broadcast', event: 'play_card', payload: { player: me, cardId } });
     }
 
-    function calcAction(attackerLabel, myCard, oppCard, myEn, myHp) {
-      let dmgToOpp = 0, text = '';
-      if (myCard === 'strike') {
-        if (oppCard === 'guard') {
-          text = `🛡️ 相手が${attackerLabel}のストライクを完全ガード！ `;
-        } else {
-          dmgToOpp = 3;
-          text = `⚔️ ${attackerLabel}のストライク！(3ダメ) `;
-        }
-      } else if (myCard === 'break') {
-        if (oppCard === 'guard') {
+    // 1プレイヤー分の行動結果計算
+    function evaluateSide(label, myId, oppId) {
+      let dmgToOpp = 0, selfHeal = 0, enDelta = 0, stealEn = 0, nextOppDebuff = 0, text = '';
+      const oppIsGuard = (oppId === 'guard');
+      const oppIsMirror = (oppId === 'mirror');
+      const oppIsSupport = (oppId === 'charge' || oppId === 'repair');
+
+      if (myId === 'strike') {
+        if (oppIsGuard) { text = `🛡️ ${label}のストライクはガードされた！ `; }
+        else if (oppIsMirror) { text = `🪞 ${label}のストライクが反射された！ `; }
+        else { dmgToOpp = 3; text = `⚔️ ${label}のストライク！(3ダメ) `; }
+      } else if (myId === 'quick') {
+        const raw = oppIsSupport ? 4 : 2;
+        if (oppIsGuard) { text = `🛡️ ${label}のクイックはガードされた！ `; }
+        else if (oppIsMirror) { text = `🪞 ${label}のクイックが反射された！ `; }
+        else { dmgToOpp = raw; text = `💨 ${label}のクイックエッジ！(${raw}ダメ) `; }
+      } else if (myId === 'break') {
+        if (oppIsGuard || oppIsMirror) {
           dmgToOpp = 6;
-          text = `💥 ${attackerLabel}がガードを粉砕！！(特大6ダメ) `;
+          text = `💥 ${label}が防御を粉砕！！(特大6ダメ) `;
         } else {
           dmgToOpp = 3;
-          text = `💥 ${attackerLabel}のガードブレイク！(3ダメ) `;
+          text = `💥 ${label}のガードブレイク！(3ダメ) `;
         }
-      } else if (myCard === 'overdrv') {
-        dmgToOpp = 7;
-        text = `⚡ ${attackerLabel}のオーバードライブ貫通！(7ダメ) `;
-      } else if (myCard === 'charge') {
-        myEn += 3;
-        text = `🔋 ${attackerLabel}はENを充填！ `;
-      } else if (myCard === 'repair') {
-        myHp = Math.min(20, myHp + 5);
-        text = `💚 ${attackerLabel}はHPを5回復！ `;
+      } else if (myId === 'overdrv') {
+        if (oppIsMirror) {
+          text = `🪞 ${label}のオーバードライブが反射された！！ `;
+        } else {
+          dmgToOpp = 7;
+          text = `⚡ ${label}のオーバードライブ貫通！(7ダメ) `;
+        }
+      } else if (myId === 'drain') {
+        if (oppIsGuard) {
+          text = `🛡️ ${label}のドレインは防がれた！ `;
+        } else {
+          dmgToOpp = 2;
+          stealEn = 1;
+          text = `🧛 ${label}のエナジードレイン！(2ダメ＆EN1吸収) `;
+        }
+      } else if (myId === 'poison') {
+        dmgToOpp = 2;
+        nextOppDebuff = 1;
+        text = `☠️ ${label}のヴェノムダート！(2ダメ＆次EN-1) `;
+      } else if (myId === 'charge') {
+        enDelta = 3;
+        text = `🔋 ${label}はENを3充填！ `;
+      } else if (myId === 'repair') {
+        selfHeal = 5;
+        text = `💚 ${label}はHPを5回復！ `;
       }
 
-      if (myCard === 'guard' && oppCard === 'strike') {
-        myEn += 1;
+      // 防御・反射の成功ボーナス判定
+      if (myId === 'guard' && (oppId === 'strike' || oppId === 'quick' || oppId === 'drain')) {
+        enDelta += 1;
+        text = `🛡️ ${label}はガード成功でEN+1！ `;
       }
-      return { dmgToOpp, myEn, myHp, text };
+      if (myId === 'mirror') {
+        if (oppId === 'strike') { dmgToOpp = 3; text = `🪞 ${label}が3ダメを跳ね返した！ `; }
+        else if (oppId === 'quick') { dmgToOpp = 2; text = `🪞 ${label}が2ダメを跳ね返した！ `; }
+        else if (oppId === 'overdrv') { dmgToOpp = 7; text = `🪞 ${label}が極大7ダメを跳ね返した！！ `; }
+        else if (oppId !== 'break') { text = `🪞 ${label}のリフレクトは不発！ `; }
+      }
+
+      return { dmgToOpp, selfHeal, enDelta, stealEn, nextOppDebuff, text };
     }
 
     function resolveTurn() {
-      const c1 = CARD_DB[state.p1Card], c2 = CARD_DB[state.p2Card];
+      const c1 = CARD_DB[state.p1Card];
+      const c2 = CARD_DB[state.p2Card];
+
       state.p1En -= c1.cost;
       state.p2En -= c2.cost;
 
-      const r1 = calcAction('P1', c1.id, c2.id, state.p1En, state.p1Hp);
-      const r2 = calcAction('P2', c2.id, c1.id, state.p2En, state.p2Hp);
+      const r1 = evaluateSide('P1', c1.id, c2.id);
+      const r2 = evaluateSide('P2', c2.id, c1.id);
 
-      state.p1En = r1.myEn;
-      state.p2En = r2.myEn;
-      state.p1Hp = Math.max(0, r1.myHp - r2.dmgToOpp);
-      state.p2Hp = Math.max(0, r2.myHp - r1.dmgToOpp);
+      // ENの増減と吸収処理
+      state.p1En = Math.max(0, state.p1En + r1.enDelta);
+      state.p2En = Math.max(0, state.p2En + r2.enDelta);
+
+      if (r1.stealEn > 0 && state.p2En > 0) { state.p2En -= 1; state.p1En += 1; }
+      if (r2.stealEn > 0 && state.p1En > 0) { state.p1En -= 1; state.p2En += 1; }
+
+      // HPの回復とダメージ適用
+      state.p1Hp = Math.max(0, Math.min(20, state.p1Hp + r1.selfHeal) - r2.dmgToOpp);
+      state.p2Hp = Math.max(0, Math.min(20, state.p2Hp + r2.selfHeal) - r1.dmgToOpp);
 
       let log = `<strong>【TURN ${state.turn}】</strong> P1:${c1.name} vs P2:${c2.name}<br>${r1.text}${r2.text}`;
 
@@ -333,8 +467,13 @@
       } else if (state.p2Hp === 0) {
         log += `<br><strong style="color:#38bdf8;">▶ PLAYER 1 の勝利！</strong>`;
       } else {
-        state.p1En = Math.min(10, state.p1En + 2);
-        state.p2En = Math.min(10, state.p2En + 2);
+        // 次ターンのEN自然回復（基本+2、毒デバフがあれば減少）
+        const gain1 = Math.max(0, 2 - state.p1EnDebuff);
+        const gain2 = Math.max(0, 2 - state.p2EnDebuff);
+        state.p1En = Math.min(10, state.p1En + gain1);
+        state.p2En = Math.min(10, state.p2En + gain2);
+        state.p1EnDebuff = r2.nextOppDebuff;
+        state.p2EnDebuff = r1.nextOppDebuff;
       }
 
       state.p1Card = null;
@@ -366,13 +505,14 @@
       document.getElementById('fieldP2').innerText = state.p2Card ? (me === 'p2' ? `セット済: ${CARD_DB[state.p2Card].name}` : '🂠 セット完了！') : '選択中...';
       document.getElementById('battleLog').innerHTML = isSubscribed ? state.log : 'Supabaseに接続中...';
 
+      // 自分が組んだ4枚のマイデッキを手札として表示
       const handArea = document.getElementById('handArea');
       handArea.innerHTML = '';
       const myEn = me === 'p1' ? state.p1En : state.p2En;
       const alreadyPicked = (me === 'p1' && state.p1Card) || (me === 'p2' && state.p2Card);
       const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
 
-      myHand.forEach((cardId, idx) => {
+      myDeck.forEach(cardId => {
         const c = CARD_DB[cardId];
         const canPlay = isSubscribed && !alreadyPicked && !isGameOver && (myEn >= c.cost);
         const div = document.createElement('div');
@@ -383,7 +523,7 @@
           <div class="card-name">${c.name}</div>
           <div class="card-desc">${c.desc}</div>
         `;
-        if (canPlay) div.onclick = () => selectCard(idx);
+        if (canPlay) div.onclick = () => selectCard(cardId);
         handArea.appendChild(div);
       });
     }
