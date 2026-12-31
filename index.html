@@ -10,7 +10,7 @@
       font-family: 'Segoe UI', sans-serif;
       background: #0f172a;
       color: #f8fafc;
-      max-width: 760px;
+      max-width: 780px;
       margin: 20px auto;
       text-align: center;
       padding: 0 15px;
@@ -80,8 +80,15 @@
       transition: width 0.3s, background 0.3s;
     }
     .en-dots { color: #facc15; font-weight: bold; font-size: 15px; }
+    .status-tags {
+      min-height: 20px;
+      margin-top: 6px;
+      font-size: 12px;
+      color: #f472b6;
+      font-weight: bold;
+    }
     .field-card {
-      margin-top: 10px;
+      margin-top: 8px;
       padding: 10px;
       background: #0f172a;
       border-radius: 8px;
@@ -99,7 +106,7 @@
       color: #e2e8f0;
       padding: 12px;
       border-radius: 10px;
-      min-height: 65px;
+      min-height: 70px;
       margin-bottom: 20px;
       font-size: 14px;
       line-height: 1.6;
@@ -111,7 +118,7 @@
       flex-wrap: wrap;
     }
     .card {
-      width: 155px;
+      width: 162px;
       background: linear-gradient(145deg, #1e293b, #0f172a);
       border: 2px solid #475569;
       border-radius: 12px;
@@ -149,7 +156,7 @@
       font-size: 13px;
     }
     .card-type { font-size: 11px; color: #38bdf8; font-weight: bold; }
-    .card-name { font-size: 14px; font-weight: bold; margin: 4px 0; color: #fff; }
+    .card-name { font-size: 13.5px; font-weight: bold; margin: 4px 0; color: #fff; }
     .card-desc { font-size: 11px; color: #94a3b8; line-height: 1.35; }
     button.ctrl {
       background: #334155;
@@ -192,27 +199,37 @@
     }
     .badge-role.p2 { background: #dc2626; }
     .badge-role.spectator { background: #64748b; }
+    .lobby-notice {
+      background: #450a0a;
+      border: 1px solid #dc2626;
+      color: #fca5a5;
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      margin-bottom: 15px;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
   <h1>SYNAPSE CLASH</h1>
-  <div class="subtitle">4枚デッキ構築 × 同時出し心理戦カードバトル</div>
+  <div class="subtitle">全14種4枚デッキ構築 × 同時出し心理戦カードバトル</div>
 
   <!-- ロビー画面（合言葉入力＆デッキ事前編成） -->
   <div id="lobbyView" class="lobby-panel">
+    <div id="lobbyNotice" class="lobby-notice hidden"></div>
     <h3 style="margin-top: 0; color: #38bdf8;">▼ 合言葉（ルームID）を入力して入室</h3>
     <p style="font-size: 13px; color: #94a3b8; margin-bottom: 18px;">
-      友達と同じ合言葉を入力するとマッチングします。<br>
-      先に入った人が<strong>プレイヤー1</strong>、後から入った人が<strong>プレイヤー2</strong>に自動設定されます。
+      友達と同じ合言葉を入力するとマッチングし、2人揃うと自動でバトルが初期化されます。<br>
+      どちらかが退室・切断すると、もう一人も自動でロビーへ戻ります。
     </p>
     <div style="margin-bottom: 15px;">
       <input type="text" id="roomInput" class="room-input" placeholder="例: room123" value="room1">
       <button class="primary" id="joinBtn" onclick="joinRoom()" disabled>SDK読込中...</button>
     </div>
     <div>
-      <button class="ctrl" onclick="toggleDeckBuilder()">入室前にデッキ編成する</button>
+      <button class="ctrl" onclick="toggleDeckBuilder()">入室前にデッキ編成する（全14種）</button>
     </div>
   </div>
 
@@ -227,13 +244,13 @@
       <button class="ctrl" id="deckEditBtn" onclick="toggleDeckBuilder()">デッキ編成</button>
       <button class="ctrl" onclick="requestSync()">同期</button>
       <button class="ctrl" onclick="sendReset()">リセット</button>
-      <button class="ctrl" onclick="leaveRoom()" style="background: #7f1d1d;">退室</button>
+      <button class="ctrl" onclick="leaveRoom(true)" style="background: #7f1d1d;">退室</button>
     </div>
   </div>
 
-  <!-- デッキ編成画面（全10種から4種選択・localStorage保存） -->
+  <!-- デッキ編成画面（全14種から4種選択・localStorage保存） -->
   <div id="deckBuilderView" class="deck-panel hidden">
-    <h3 style="margin-top: 0; color: #facc15;">▼ マイデッキ編成（全10種から4種類を選択）</h3>
+    <h3 style="margin-top: 0; color: #facc15;">▼ マイデッキ編成（全14種から4種類を選択）</h3>
     <p style="font-size: 13px; color: #cbd5e1; margin-bottom: 12px;">
       選択中: <strong id="selectedCount" style="color: #38bdf8;">4</strong> / 4 種類（バトル開始後は変更不可）
     </p>
@@ -248,6 +265,7 @@
         <div><strong>PLAYER 1</strong> <span id="tagP1"></span></div>
         <div class="hp-bar-bg"><div class="hp-bar" id="barP1" style="width: 100%;"></div></div>
         <div>HP: <span id="hpP1">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP1">3</span></span></div>
+        <div class="status-tags" id="statusP1"></div>
         <div class="field-card" id="fieldP1">待機中...</div>
       </div>
 
@@ -255,6 +273,7 @@
         <div><strong>PLAYER 2</strong> <span id="tagP2"></span></div>
         <div class="hp-bar-bg"><div class="hp-bar" id="barP2" style="width: 100%;"></div></div>
         <div>HP: <span id="hpP2">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP2">3</span></span></div>
+        <div class="status-tags" id="statusP2"></div>
         <div class="field-card" id="fieldP2">待機中...</div>
       </div>
     </div>
@@ -267,8 +286,8 @@
 
   <script>
     // ★ここを自分のSupabaseの情報に書き換えてください
-    const SUPABASE_URL = 'https://eblwxigkxvxhrykmcboh.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_owmHoxtaRZaeHkf5UsWeuQ_7oSdCaUK';
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
     // URL短縮を回避してSupabase SDKを読み込む
     const sdkScript = document.createElement('script');
@@ -276,18 +295,22 @@
     sdkScript.onload = onSdkLoaded;
     document.head.appendChild(sdkScript);
 
-    // 全10種類のオリジナルカードデータベース
+    // 全14種類のオリジナルカードデータベース（リフレクトEN3ナーフ＋新カード4種追加）
     const CARD_DB = {
-      strike:  { id: 'strike',  name: '⚔️ ストライク',     cost: 1, type: '打撃', desc: '相手に3ダメージ。ガード・反射で防がれる。' },
-      quick:   { id: 'quick',   name: '💨 クイックエッジ', cost: 1, type: '速攻', desc: '先制2ダメージ。相手が補助・回復中なら4ダメージ！' },
-      guard:   { id: 'guard',   name: '🛡️ イージスガード', cost: 1, type: '防御', desc: '打撃・速攻・猛毒を防御。防ぐと自分のEN+1！' },
-      mirror:  { id: 'mirror',  name: '🪞 リフレクト',     cost: 2, type: '反射', desc: '相手の攻撃(打撃/速攻/必殺)を跳ね返し同値ダメージ！' },
-      break:   { id: 'break',   name: '💥 ガードブレイク', cost: 2, type: '崩し', desc: '相手に3ダメージ。ガード・反射中なら6ダメージ！' },
-      drain:   { id: 'drain',   name: '🧛 エナジードレイン', cost: 2, type: '吸収', desc: '相手に2ダメージ与え、相手のENを1奪って自分に加える。' },
-      poison:  { id: 'poison',  name: '☠️ ヴェノムダート', cost: 2, type: '妨害', desc: 'ガード不可の2ダメージ＋相手の次のEN回復を-1する。' },
-      charge:  { id: 'charge',  name: '🔋 エネルギー充填', cost: 0, type: '補助', desc: 'ENを+3回復する。このターンは無防備。' },
-      repair:  { id: 'repair',  name: '💚 ナノリペア',     cost: 2, type: '回復', desc: '自分のHPを5回復する。' },
-      overdrv: { id: 'overdrv', name: '⚡ オーバードライブ', cost: 4, type: '必殺', desc: 'ガード貫通の7ダメージを与える極大レーザー（反射はされる）。' }
+      strike:     { id: 'strike',     name: '⚔️ ストライク',       cost: 1, type: '打撃', desc: '相手に3ダメージ。ガード・反射で防がれる。' },
+      quick:      { id: 'quick',      name: '💨 クイックエッジ',   cost: 1, type: '速攻', desc: '先制2ダメージ。相手が補助・回復中なら4ダメージ！' },
+      feint:      { id: 'feint',      name: '🌀 フェイント',       cost: 1, type: '崩し', desc: '相手がガード/反射中なら解除して3ダメ＆EN+2！他は不発。' },
+      guard:      { id: 'guard',      name: '🛡️ イージスガード',   cost: 1, type: '防御', desc: '打撃・速攻・猛毒・捨て身を防御。防ぐとEN+1！' },
+      break:      { id: 'break',      name: '💥 ガードブレイク',   cost: 2, type: '崩し', desc: '相手に3ダメージ。ガード・反射中なら6ダメージ！' },
+      drain:      { id: 'drain',      name: '🧛 エナジードレイン', cost: 2, type: '吸収', desc: '反射不可の2ダメージ＋相手のENを1奪って自分に加える。' },
+      poison:     { id: 'poison',     name: '☠️ ヴェノムダート',   cost: 2, type: '妨害', desc: '反射不可の2ダメージ＋相手の次のEN回復を-1する。' },
+      timebomb:   { id: 'timebomb',   name: '💣 タイムボム',       cost: 2, type: '設置', desc: '次のターン終了時にガード不能の5ダメ（充填/回復で解除）。' },
+      freeze:     { id: 'freeze',     name: '🧊 ジャミング',       cost: 2, type: '妨害', desc: '1ダメージ＋次のターン相手はEN2以上のカードを使用不可。' },
+      repair:     { id: 'repair',     name: '💚 ナノリペア',       cost: 2, type: '回復', desc: '自分のHPを5回復し、設置されたタイムボムを解除する。' },
+      mirror:     { id: 'mirror',     name: '🪞 リフレクト',       cost: 3, type: '反射', desc: '相手の攻撃(打撃/速攻/捨て身/必殺)を跳ね返し同値ダメ！' },
+      fullswing:  { id: 'fullswing',  name: '🔥 フルスイング',     cost: 3, type: '捨て身', desc: '相手に6ダメージを与えるが、自分も反動で2ダメージ。' },
+      charge:     { id: 'charge',     name: '🔋 エネルギー充填',   cost: 0, type: '補助', desc: 'ENを+3回復し、タイムボムを解除する。無防備。' },
+      overdrv:    { id: 'overdrv',    name: '⚡ オーバードライブ', cost: 4, type: '必殺', desc: 'ガード貫通の7ダメージを与える極大レーザー（反射はされる）。' }
     };
 
     const ALL_CARD_IDS = Object.keys(CARD_DB);
@@ -298,26 +321,33 @@
     let isSubscribed = false;
     let currentRoomId = '';
     let myRole = null; // 'p1' | 'p2' | 'spectator'
-    let opponentConnected = false;
+    let wasTwoPlayersMatched = false;
 
-    // タブごとに固有のクライアントIDと入室時刻を生成して先着順を自動判定
     const myClientId = sessionStorage.getItem('sc_client_id') || ('user_' + Math.random().toString(36).slice(2, 10));
     sessionStorage.setItem('sc_client_id', myClientId);
     const myJoinedAt = Number(sessionStorage.getItem('sc_joined_at')) || Date.now();
     sessionStorage.setItem('sc_joined_at', String(myJoinedAt));
 
-    const defaultState = {
-      p1Hp: 20, p2Hp: 20,
-      p1En: 3,  p2En: 3,
-      p1EnDebuff: 0, p2EnDebuff: 0,
-      p1Card: null, p2Card: null,
-      turn: 1,
-      log: 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）'
-    };
+    function createInitialState(customLog) {
+      return {
+        p1Hp: 20, p2Hp: 20,
+        p1En: 3,  p2En: 3,
+        p1EnDebuff: 0, p2EnDebuff: 0,
+        p1Bomb: false, p2Bomb: false, // 自分に仕掛けられているタイムボム
+        p1Freeze: false, p2Freeze: false, // 自分が受けているEN2以上封印
+        p1Card: null, p2Card: null,
+        turn: 1,
+        log: customLog || 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）'
+      };
+    }
 
     let myDeck = JSON.parse(localStorage.getItem('sc_custom_deck')) || [...DEFAULT_DECK];
+    // もし古い不正IDが混ざっていたら初期デッキに戻す
+    myDeck = myDeck.filter(id => CARD_DB[id]);
+    if (myDeck.length !== 4) myDeck = [...DEFAULT_DECK];
+
     let tempDeck = [...myDeck];
-    let state = { ...defaultState };
+    let state = createInitialState();
 
     const savedRoom = sessionStorage.getItem('sc_room_id');
     if (savedRoom) document.getElementById('roomInput').value = savedRoom;
@@ -328,7 +358,6 @@
       joinBtn.disabled = false;
       joinBtn.innerText = '対戦ルームに入室';
 
-      // リロード復帰時は同じ部屋へ自動再入室
       if (savedRoom) {
         joinRoom();
       }
@@ -340,20 +369,29 @@
       return state.turn > 1 || state.p1Card !== null || state.p2Card !== null;
     }
 
-    // 合言葉ルームへ入室＆自動P1/P2割り当て
+    function showLobbyNotice(msg) {
+      const el = document.getElementById('lobbyNotice');
+      if (msg) {
+        el.innerText = msg;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    // 合言葉ルームへ入室
     function joinRoom() {
       if (!supabaseClient) return;
       const rawRoom = document.getElementById('roomInput').value.trim();
       if (!rawRoom) return;
 
+      showLobbyNotice('');
       currentRoomId = rawRoom;
       sessionStorage.setItem('sc_room_id', currentRoomId);
 
-      // 部屋ごとのセーブ状態を復元
       const savedRoomState = sessionStorage.getItem('sc_state_' + currentRoomId);
-      state = savedRoomState ? JSON.parse(savedRoomState) : { ...defaultState };
+      state = savedRoomState ? { ...createInitialState(), ...JSON.parse(savedRoomState) } : createInitialState();
 
-      // 画面をロビーからバトル画面へ切り替え
       document.getElementById('lobbyView').classList.add('hidden');
       document.getElementById('deckBuilderView').classList.add('hidden');
       document.getElementById('topBar').classList.remove('hidden');
@@ -366,9 +404,8 @@
 
       isSubscribed = false;
       myRole = null;
-      opponentConnected = false;
+      wasTwoPlayersMatched = false;
 
-      // Presence（在室管理）付きで合言葉チャンネルへ接続
       channel = supabaseClient.channel('synapse-room-' + currentRoomId, {
         config: {
           broadcast: { self: true },
@@ -378,7 +415,7 @@
 
       channel
         .on('presence', { event: 'sync' }, () => {
-          assignRolesFromPresence();
+          handlePresenceSync();
         })
         .on('broadcast', { event: 'play_card' }, ({ payload }) => {
           if (payload.player === 'p1') state.p1Card = payload.cardId;
@@ -399,12 +436,18 @@
           }
         })
         .on('broadcast', { event: 'state_sync' }, ({ payload }) => {
-          state = { ...defaultState, ...payload.state };
+          state = { ...createInitialState(), ...payload.state };
           saveAndRender();
         })
-        .on('broadcast', { event: 'reset' }, () => {
-          state = { ...defaultState };
+        .on('broadcast', { event: 'reset' }, ({ payload }) => {
+          const reason = payload && payload.reason ? payload.reason : 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）';
+          state = createInitialState(reason);
           saveAndRender();
+        })
+        .on('broadcast', { event: 'force_leave' }, ({ payload }) => {
+          if (payload && payload.from !== myClientId) {
+            leaveRoom(false, '対戦相手が退室したため、自動的にロビーへ戻りました。');
+          }
         })
         .subscribe(async (status) => {
           if (status === 'SUBSCRIBED') {
@@ -415,9 +458,9 @@
         });
     }
 
-    // 在室メンバーの入室時刻（joinedAt）を比較して自動でP1 / P2を決定
-    function assignRolesFromPresence() {
-      if (!channel) return;
+    // 在室メンバー管理（先着P1/P2決定、2人揃ったら自動リセット、相手退出で自動退室）
+    function handlePresenceSync() {
+      if (!channel || !currentRoomId) return;
       const presenceState = channel.presenceState();
       const members = [];
 
@@ -428,43 +471,72 @@
         }
       });
 
-      // 入室時刻が早い順（同じ場合はclientId順）にソート
       members.sort((a, b) => {
         if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt;
         return a.clientId.localeCompare(b.clientId);
       });
 
-      const prevRole = myRole;
       const myIndex = members.findIndex(m => m.clientId === myClientId);
-
       if (myIndex === 0) myRole = 'p1';
       else if (myIndex === 1) myRole = 'p2';
       else myRole = 'spectator';
 
-      opponentConnected = members.length >= 2;
+      const activePlayersCount = Math.min(2, members.length);
 
-      // 後からP2として入室したときは、P1に最新の盤面状態を自動リクエスト
-      if (prevRole !== 'p2' && myRole === 'p2') {
-        requestSync();
+      // すでに2人マッチングしていた状態から1人以下に減った（相手がタブを閉じた・切断した）場合、自動退室
+      if (wasTwoPlayersMatched && activePlayersCount < 2) {
+        leaveRoom(false, '対戦相手が切断・退室したため、自動的にロビーへ戻りました。');
+        return;
+      }
+
+      // 2人が初めて揃った瞬間：自動リセットを実行してクリーンな状態でバトル開始
+      if (!wasTwoPlayersMatched && activePlayersCount === 2) {
+        wasTwoPlayersMatched = true;
+        // ホスト(P1)が代表してリセットブロードキャストを送信
+        if (myRole === 'p1') {
+          channel.send({
+            type: 'broadcast',
+            event: 'reset',
+            payload: { reason: '⚔️ 対戦相手が入室しました！バトル開始！（毎ターンEN+2）' }
+          });
+        }
       }
 
       saveAndRender();
     }
 
-    function leaveRoom() {
+    // 退室処理（notifyOpponent=true のときは相手にも退出通知を飛ばす）
+    async function leaveRoom(notifyOpponent = true, noticeMessage = '') {
       if (channel && supabaseClient) {
-        supabaseClient.removeChannel(channel);
+        if (notifyOpponent && isSubscribed) {
+          await channel.send({
+            type: 'broadcast',
+            event: 'force_leave',
+            payload: { from: myClientId }
+          });
+        }
+        await supabaseClient.removeChannel(channel);
         channel = null;
       }
+
+      if (currentRoomId) {
+        sessionStorage.removeItem('sc_state_' + currentRoomId);
+      }
+      sessionStorage.removeItem('sc_room_id');
+
       isSubscribed = false;
       currentRoomId = '';
       myRole = null;
-      sessionStorage.removeItem('sc_room_id');
+      wasTwoPlayersMatched = false;
 
       document.getElementById('topBar').classList.add('hidden');
       document.getElementById('battleView').classList.add('hidden');
       document.getElementById('deckBuilderView').classList.add('hidden');
       document.getElementById('lobbyView').classList.remove('hidden');
+
+      if (noticeMessage) {
+        showLobbyNotice(noticeMessage);
+      }
     }
 
     function toggleDeckBuilder() {
@@ -532,17 +604,39 @@
       if (!isSubscribed || (myRole !== 'p1' && myRole !== 'p2')) return;
       if ((myRole === 'p1' && state.p1Card) || (myRole === 'p2' && state.p2Card)) return;
 
+      const c = CARD_DB[cardId];
       const myEn = myRole === 'p1' ? state.p1En : state.p2En;
-      if (myEn < CARD_DB[cardId].cost) return;
+      const isFrozen = myRole === 'p1' ? state.p1Freeze : state.p2Freeze;
+
+      if (myEn < c.cost) return;
+      if (isFrozen && c.cost >= 2) return;
 
       channel.send({ type: 'broadcast', event: 'play_card', payload: { player: myRole, cardId } });
     }
 
+    // 1プレイヤー分の行動結果計算
     function evaluateSide(label, myId, oppId) {
-      let dmgToOpp = 0, selfHeal = 0, enDelta = 0, stealEn = 0, nextOppDebuff = 0, text = '';
+      let dmgToOpp = 0;
+      let selfDmg = 0;
+      let selfHeal = 0;
+      let enDelta = 0;
+      let stealEn = 0;
+      let nextOppDebuff = 0;
+      let plantBombOnOpp = false;
+      let defuseMyBomb = false;
+      let freezeOppNext = false;
+      let text = '';
+
       const oppIsGuard = (oppId === 'guard');
       const oppIsMirror = (oppId === 'mirror');
+      const oppIsFeinted = (oppId === 'feint') && (myId === 'guard' || myId === 'mirror');
       const oppIsSupport = (oppId === 'charge' || oppId === 'repair');
+
+      // 自分がガード/反射を出していて、相手にフェイントを合わせられた場合
+      if (oppIsFeinted) {
+        text = `🌀 ${label}の防御はフェイントで崩された！ `;
+        return { dmgToOpp, selfDmg, selfHeal, enDelta, stealEn, nextOppDebuff, plantBombOnOpp, defuseMyBomb, freezeOppNext, text };
+      }
 
       if (myId === 'strike') {
         if (oppIsGuard) { text = `🛡️ ${label}のストライクはガードされた！ `; }
@@ -553,6 +647,14 @@
         if (oppIsGuard) { text = `🛡️ ${label}のクイックはガードされた！ `; }
         else if (oppIsMirror) { text = `🪞 ${label}のクイックが反射された！ `; }
         else { dmgToOpp = raw; text = `💨 ${label}のクイックエッジ！(${raw}ダメ) `; }
+      } else if (myId === 'feint') {
+        if (oppIsGuard || oppIsMirror) {
+          dmgToOpp = 3;
+          enDelta += 2;
+          text = `🌀 ${label}のフェイント成功！(3ダメ＆EN+2) `;
+        } else {
+          text = `🌀 ${label}のフェイントは空振り！ `;
+        }
       } else if (myId === 'break') {
         if (oppIsGuard || oppIsMirror) {
           dmgToOpp = 6;
@@ -561,6 +663,11 @@
           dmgToOpp = 3;
           text = `💥 ${label}のガードブレイク！(3ダメ) `;
         }
+      } else if (myId === 'fullswing') {
+        selfDmg = 2;
+        if (oppIsGuard) { text = `🛡️ ${label}のフルスイングは防がれた！(反動2ダメ) `; }
+        else if (oppIsMirror) { text = `🪞 ${label}のフルスイングが反射された！(反動2ダメ) `; }
+        else { dmgToOpp = 6; text = `🔥 ${label}のフルスイング！(6ダメ・反動2ダメ) `; }
       } else if (myId === 'overdrv') {
         if (oppIsMirror) {
           text = `🪞 ${label}のオーバードライブが反射された！！ `;
@@ -577,29 +684,48 @@
           text = `🧛 ${label}のエナジードレイン！(2ダメ＆EN1吸収) `;
         }
       } else if (myId === 'poison') {
-        dmgToOpp = 2;
-        nextOppDebuff = 1;
-        text = `☠️ ${label}のヴェノムダート！(2ダメ＆次EN-1) `;
+        if (oppIsGuard) {
+          text = `🛡️ ${label}のヴェノムダートはガードされた！ `;
+        } else {
+          dmgToOpp = 2;
+          nextOppDebuff = 1;
+          text = `☠️ ${label}のヴェノムダート！(2ダメ＆次EN-1) `;
+        }
+      } else if (myId === 'timebomb') {
+        plantBombOnOpp = true;
+        text = `💣 ${label}がタイムボムを設置！(次ターン終了時に5ダメ) `;
+      } else if (myId === 'freeze') {
+        if (oppIsGuard) {
+          text = `🛡️ ${label}のジャミングはガードされた！ `;
+        } else {
+          dmgToOpp = 1;
+          freezeOppNext = true;
+          text = `🧊 ${label}のジャミング！(1ダメ＆次EN2以上封印) `;
+        }
       } else if (myId === 'charge') {
         enDelta = 3;
+        defuseMyBomb = true;
         text = `🔋 ${label}はENを3充填！ `;
       } else if (myId === 'repair') {
         selfHeal = 5;
+        defuseMyBomb = true;
         text = `💚 ${label}はHPを5回復！ `;
       }
 
-      if (myId === 'guard' && (oppId === 'strike' || oppId === 'quick' || oppId === 'drain')) {
+      // 防御・反射の成功ボーナス判定（フェイントされていない場合のみ）
+      if (myId === 'guard' && (oppId === 'strike' || oppId === 'quick' || oppId === 'drain' || oppId === 'poison' || oppId === 'freeze' || oppId === 'fullswing')) {
         enDelta += 1;
         text = `🛡️ ${label}はガード成功でEN+1！ `;
       }
       if (myId === 'mirror') {
         if (oppId === 'strike') { dmgToOpp = 3; text = `🪞 ${label}が3ダメを跳ね返した！ `; }
         else if (oppId === 'quick') { dmgToOpp = 2; text = `🪞 ${label}が2ダメを跳ね返した！ `; }
+        else if (oppId === 'fullswing') { dmgToOpp = 6; text = `🪞 ${label}が6ダメを跳ね返した！！ `; }
         else if (oppId === 'overdrv') { dmgToOpp = 7; text = `🪞 ${label}が極大7ダメを跳ね返した！！ `; }
         else if (oppId !== 'break') { text = `🪞 ${label}のリフレクトは不発！ `; }
       }
 
-      return { dmgToOpp, selfHeal, enDelta, stealEn, nextOppDebuff, text };
+      return { dmgToOpp, selfDmg, selfHeal, enDelta, stealEn, nextOppDebuff, plantBombOnOpp, defuseMyBomb, freezeOppNext, text };
     }
 
     function resolveTurn() {
@@ -618,10 +744,37 @@
       if (r1.stealEn > 0 && state.p2En > 0) { state.p2En -= 1; state.p1En += 1; }
       if (r2.stealEn > 0 && state.p1En > 0) { state.p1En -= 1; state.p2En += 1; }
 
-      state.p1Hp = Math.max(0, Math.min(20, state.p1Hp + r1.selfHeal) - r2.dmgToOpp);
-      state.p2Hp = Math.max(0, Math.min(20, state.p2Hp + r2.selfHeal) - r1.dmgToOpp);
+      // 行動による回復・直接ダメージ・反動ダメージの適用
+      state.p1Hp = Math.max(0, Math.min(20, state.p1Hp + r1.selfHeal) - r2.dmgToOpp - r1.selfDmg);
+      state.p2Hp = Math.max(0, Math.min(20, state.p2Hp + r2.selfHeal) - r1.dmgToOpp - r2.selfDmg);
 
       let log = `<strong>【TURN ${state.turn}】</strong> P1:${c1.name} vs P2:${c2.name}<br>${r1.text}${r2.text}`;
+
+      // すでに設置されていたタイムボムの解除または起爆判定（ターン終了時）
+      if (state.p1Bomb) {
+        if (r1.defuseMyBomb) {
+          state.p1Bomb = false;
+          log += `<br>🔧 P1はタイムボムを解除した！`;
+        } else {
+          state.p1Hp = Math.max(0, state.p1Hp - 5);
+          state.p1Bomb = false;
+          log += `<br>💥 <strong>P1のタイムボムが起爆！(5ダメ)</strong>`;
+        }
+      }
+      if (state.p2Bomb) {
+        if (r2.defuseMyBomb) {
+          state.p2Bomb = false;
+          log += `<br>🔧 P2はタイムボムを解除した！`;
+        } else {
+          state.p2Hp = Math.max(0, state.p2Hp - 5);
+          state.p2Bomb = false;
+          log += `<br>💥 <strong>P2のタイムボムが起爆！(5ダメ)</strong>`;
+        }
+      }
+
+      // このターン新しく設置されたタイムボムを反映
+      if (r1.plantBombOnOpp) state.p2Bomb = true;
+      if (r2.plantBombOnOpp) state.p1Bomb = true;
 
       if (state.p1Hp === 0 && state.p2Hp === 0) {
         log += `<br><strong style="color:#facc15;">▶ ダブルKO！引き分け！</strong>`;
@@ -636,6 +789,8 @@
         state.p2En = Math.min(10, state.p2En + gain2);
         state.p1EnDebuff = r2.nextOppDebuff;
         state.p2EnDebuff = r1.nextOppDebuff;
+        state.p1Freeze = r2.freezeOppNext;
+        state.p2Freeze = r1.freezeOppNext;
       }
 
       state.p1Card = null;
@@ -658,7 +813,6 @@
         document.getElementById('battleView').classList.remove('hidden');
       }
 
-      // 自動割り当てされた役割バッジの更新
       const badge = document.getElementById('myRoleBadge');
       if (myRole === 'p1') {
         badge.className = 'badge-role';
@@ -676,14 +830,27 @@
 
       document.getElementById('boxP1').className = 'player-box' + (myRole === 'p1' ? ' me' : '');
       document.getElementById('boxP2').className = 'player-box' + (myRole === 'p2' ? ' me' : '');
-      document.getElementById('tagP1').innerText = myRole === 'p1' ? '(あなた)' : (!opponentConnected && myRole === 'p2' ? '(不在)' : '');
-      document.getElementById('tagP2').innerText = myRole === 'p2' ? '(あなた)' : (!opponentConnected && myRole === 'p1' ? '(入室待ち...)' : '');
+      document.getElementById('tagP1').innerText = myRole === 'p1' ? '(あなた)' : (!wasTwoPlayersMatched && myRole === 'p2' ? '(不在)' : '');
+      document.getElementById('tagP2').innerText = myRole === 'p2' ? '(あなた)' : (!wasTwoPlayersMatched && myRole === 'p1' ? '(入室待ち...)' : '');
 
       document.getElementById('turnDisplay').innerText = state.turn;
       document.getElementById('hpP1').innerText = state.p1Hp;
       document.getElementById('hpP2').innerText = state.p2Hp;
       document.getElementById('enP1').innerText = state.p1En;
       document.getElementById('enP2').innerText = state.p2En;
+
+      // 状態異常（ボム設置・EN回復減・EN2以上封印）の表示
+      const s1 = [];
+      if (state.p1Bomb) s1.push('💣ボム設置中');
+      if (state.p1Freeze) s1.push('🧊EN2以上封印');
+      if (state.p1EnDebuff > 0) s1.push('☠️EN回復-1');
+      document.getElementById('statusP1').innerText = s1.join(' / ');
+
+      const s2 = [];
+      if (state.p2Bomb) s2.push('💣ボム設置中');
+      if (state.p2Freeze) s2.push('🧊EN2以上封印');
+      if (state.p2EnDebuff > 0) s2.push('☠️EN回復-1');
+      document.getElementById('statusP2').innerText = s2.join(' / ');
 
       updateHpBar('barP1', state.p1Hp);
       updateHpBar('barP2', state.p2Hp);
@@ -694,8 +861,8 @@
       let displayLog = state.log;
       if (!isSubscribed) {
         displayLog = 'ルームに接続中...';
-      } else if (!opponentConnected && state.turn === 1 && !state.p1Card && !state.p2Card) {
-        displayLog = `合言葉「<strong>${currentRoomId}</strong>」で待機中... 対戦相手の入室を待っています（先にカードを選んでおくこともできます）`;
+      } else if (!wasTwoPlayersMatched && state.turn === 1 && !state.p1Card && !state.p2Card) {
+        displayLog = `合言葉「<strong>${currentRoomId}</strong>」で待機中... 2人目が揃うと自動でバトル開始します！`;
       }
       document.getElementById('battleLog').innerHTML = displayLog;
 
@@ -703,17 +870,19 @@
       handArea.innerHTML = '';
       const isPlayer = (myRole === 'p1' || myRole === 'p2');
       const myEn = myRole === 'p1' ? state.p1En : state.p2En;
+      const isFrozen = myRole === 'p1' ? state.p1Freeze : state.p2Freeze;
       const alreadyPicked = (myRole === 'p1' && state.p1Card) || (myRole === 'p2' && state.p2Card);
       const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
 
       myDeck.forEach(cardId => {
         const c = CARD_DB[cardId];
-        const canPlay = isSubscribed && isPlayer && !alreadyPicked && !isGameOver && (myEn >= c.cost);
+        const blockedByFreeze = isFrozen && c.cost >= 2;
+        const canPlay = isSubscribed && isPlayer && wasTwoPlayersMatched && !alreadyPicked && !isGameOver && !blockedByFreeze && (myEn >= c.cost);
         const div = document.createElement('div');
         div.className = 'card' + (canPlay ? '' : ' disabled');
         div.innerHTML = `
           <div class="card-cost">${c.cost}</div>
-          <div class="card-type">${c.type}</div>
+          <div class="card-type">${c.type}${blockedByFreeze ? ' (封印中)' : ''}</div>
           <div class="card-name">${c.name}</div>
           <div class="card-desc">${c.desc}</div>
         `;
@@ -737,7 +906,11 @@
 
     function sendReset() {
       if (isSubscribed) {
-        channel.send({ type: 'broadcast', event: 'reset' });
+        channel.send({
+          type: 'broadcast',
+          event: 'reset',
+          payload: { reason: 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）' }
+        });
       }
     }
   </script>
