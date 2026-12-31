@@ -208,6 +208,9 @@
       font-size: 13px;
       margin-bottom: 15px;
     }
+    .rematch-area {
+      margin-bottom: 18px;
+    }
     .hidden { display: none !important; }
   </style>
 </head>
@@ -243,7 +246,6 @@
     <div>
       <button class="ctrl" id="deckEditBtn" onclick="toggleDeckBuilder()">デッキ編成</button>
       <button class="ctrl" onclick="requestSync()">同期</button>
-      <button class="ctrl" onclick="sendReset()">リセット</button>
       <button class="ctrl" onclick="leaveRoom(true)" style="background: #7f1d1d;">退室</button>
     </div>
   </div>
@@ -279,6 +281,11 @@
     </div>
 
     <div class="log-box" id="battleLog">ルームに接続中...</div>
+
+    <!-- 決着後にのみ表示される再戦ボタン -->
+    <div id="rematchArea" class="rematch-area hidden">
+      <button class="primary" onclick="sendRematch()">もう一戦する（盤面リセット）</button>
+    </div>
 
     <div style="margin-bottom: 8px; font-size: 13px; color: #cbd5e1;">▼ あなたのマイデッキ手札（1枚選んでセット）</div>
     <div class="hand-area" id="handArea"></div>
@@ -805,12 +812,22 @@
       sessionStorage.setItem('sc_state_' + currentRoomId, JSON.stringify(state));
 
       const inBattle = isBattleInProgress();
+      const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
+
       const deckEditBtn = document.getElementById('deckEditBtn');
       deckEditBtn.disabled = inBattle;
       deckEditBtn.innerText = inBattle ? '編成ロック中' : 'デッキ編成';
       if (inBattle) {
         document.getElementById('deckBuilderView').classList.add('hidden');
         document.getElementById('battleView').classList.remove('hidden');
+      }
+
+      // 決着後にのみ再戦ボタンを表示（対戦中は非表示で誤爆・妨害を防止）
+      const rematchArea = document.getElementById('rematchArea');
+      if (isGameOver && (myRole === 'p1' || myRole === 'p2')) {
+        rematchArea.classList.remove('hidden');
+      } else {
+        rematchArea.classList.add('hidden');
       }
 
       const badge = document.getElementById('myRoleBadge');
@@ -872,7 +889,6 @@
       const myEn = myRole === 'p1' ? state.p1En : state.p2En;
       const isFrozen = myRole === 'p1' ? state.p1Freeze : state.p2Freeze;
       const alreadyPicked = (myRole === 'p1' && state.p1Card) || (myRole === 'p2' && state.p2Card);
-      const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
 
       myDeck.forEach(cardId => {
         const c = CARD_DB[cardId];
@@ -904,12 +920,14 @@
       }
     }
 
-    function sendReset() {
-      if (isSubscribed) {
+    // 決着後にのみ押せる再戦ボタン用
+    function sendRematch() {
+      const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
+      if (isSubscribed && isGameOver && (myRole === 'p1' || myRole === 'p2')) {
         channel.send({
           type: 'broadcast',
           event: 'reset',
-          payload: { reason: 'マイデッキからカードを1枚選んでください！（毎ターンEN+2）' }
+          payload: { reason: '⚔️ 再戦開始！マイデッキからカードを1枚選んでください！（毎ターンEN+2）' }
         });
       }
     }
