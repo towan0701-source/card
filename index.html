@@ -2,203 +2,133 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>SQLゼロ＆ローカル保存！コマンドバトル</title>
+  <title>Supabase 無理やり格ゲー実験</title>
   <style>
-    body { font-family: sans-serif; max-width: 500px; margin: 40px auto; text-align: center; }
-    .status { display: flex; justify-content: space-around; margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
-    .log { background: #222; color: #fff; padding: 15px; border-radius: 8px; min-height: 60px; margin-bottom: 20px; line-height: 1.5; }
-    button { padding: 10px 20px; font-size: 16px; margin: 5px; cursor: pointer; }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    body { font-family: sans-serif; text-align: center; background: #111; color: #fff; }
+    canvas { background: #333; border: 2px solid #fff; margin-top: 20px; }
+    .info { color: #ffeb3b; font-size: 14px; margin-top: 10px; }
   </style>
 </head>
 <body>
-
-  <h2>ミニ・モンスターバトル</h2>
-
+  <h2>Supabase Realtime 無理やり格ゲー実験</h2>
   <div>
-    あなたは：
-    <select id="playerSelect" onchange="changeRole()">
-      <option value="p1">プレイヤー1</option>
-      <option value="p2">プレイヤー2</option>
+    操作キャラ：
+    <select id="role">
+      <option value="p1">P1 (赤)</option>
+      <option value="p2">P2 (青)</option>
     </select>
+    <span>｜ 操作：A・Dキーで移動 / Spaceキーでパンチ</span>
   </div>
-
-  <div class="status">
-    <div><h3>P1 HP: <span id="p1Hp">100</span></h3></div>
-    <div><h3>P2 HP: <span id="p2Hp">100</span></h3></div>
-  </div>
-
-  <div class="log" id="battleLog">Supabaseに接続中...</div>
-
-  <div id="commands">
-    <button onclick="chooseMove('たいあたり')">たいあたり (威力20)</button>
-    <button onclick="chooseMove('10まんボルト')">10まんボルト (威力35)</button>
-    <button onclick="chooseMove('かいふく')">かいふく (+25)</button>
-  </div>
-  <br>
-  <button onclick="requestSync()" style="font-size: 12px;">相手の画面と同期</button>
-  <button onclick="sendReset()" style="font-size: 12px;">バトルをリセット</button>
+  <div class="info" id="pingDisplay">接続中...</div>
+  <canvas id="gameCanvas" width="600" height="300"></canvas>
 
   <script>
-    // ★ここを自分のSupabaseの情報に書き換えてください
+    // ★自分のSupabaseのURLとKEYを入れてください
     const SUPABASE_URL = 'https://eblwxigkxvxhrykmcboh.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_owmHoxtaRZaeHkf5UsWeuQ_7oSdCaUK';
 
-    // URL短縮を完全に回避してSupabaseライブラリを読み込む
     const sdkScript = document.createElement('script');
     sdkScript.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-    sdkScript.onload = startApp;
+    sdkScript.onload = init;
     document.head.appendChild(sdkScript);
 
-    let supabaseClient;
-    let channel;
-    let isSubscribed = false;
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
 
-    const defaultState = {
-      p1Hp: 100,
-      p2Hp: 100,
-      p1Move: null,
-      p2Move: null,
-      turn: 1,
-      log: '技を選んでください！'
+    // プレイヤーの状態
+    const players = {
+      p1: { x: 150, y: 200, color: '#ff5252', punching: false },
+      p2: { x: 400, y: 200, color: '#448aff', punching: false }
     };
 
-    const savedRaw = sessionStorage.getItem('battle_save');
-    const hasSavedData = savedRaw !== null;
-    let state = hasSavedData ? JSON.parse(savedRaw) : { ...defaultState };
+    const keys = { a: false, d: false, space: false };
+    let channel;
+    let isConnected = false;
 
-    const savedRole = sessionStorage.getItem('player_role');
-    if (savedRole) document.getElementById('playerSelect').value = savedRole;
+    window.addEventListener('keydown', e => {
+      if (e.key === 'a' || e.key === 'A') keys.a = true;
+      if (e.key === 'd' || e.key === 'D') keys.d = true;
+      if (e.code === 'Space') keys.space = true;
+    });
 
-    function startApp() {
-      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    window.addEventListener('keyup', e => {
+      if (e.key === 'a' || e.key === 'A') keys.a = false;
+      if (e.key === 'd' || e.key === 'D') keys.d = false;
+      if (e.code === 'Space') keys.space = false;
+    });
 
-      channel = supabaseClient.channel('pokemon-battle-room', {
-        config: { broadcast: { self: true } }
+    function init() {
+      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      channel = supabaseClient.channel('kakuge-experiment', {
+        config: { broadcast: { self: true } } // ★あえてサーバーを経由させて自分の操作遅延を体感する設定
       });
 
       channel
-        .on('broadcast', { event: 'select_move' }, ({ payload }) => {
-          if (payload.player === 'p1') state.p1Move = payload.move;
-          if (payload.player === 'p2') state.p2Move = payload.move;
+        .on('broadcast', { event: 'sync' }, ({ payload }) => {
+          // サーバーから返ってきた時間（遅延）を計算
+          const lag = Date.now() - payload.sentAt;
+          document.getElementById('pingDisplay').innerText = `サーバー往復遅延（ラグ）: 約 ${lag} ミリ秒（約 ${Math.round(lag / 16.6)} フレーム遅れ）`;
 
-          if (state.p1Move && state.p2Move) {
-            resolveTurn();
-          } else {
-            const me = document.getElementById('playerSelect').value;
-            if (payload.player === me) {
-              state.log = `${payload.move} を選択！相手の入力を待っています...`;
-            }
-            saveAndRender();
-          }
+          // サーバーから届いた位置で上書き
+          players[payload.role].x = payload.x;
+          players[payload.role].punching = payload.punching;
         })
-        .on('broadcast', { event: 'sync_request' }, ({ payload }) => {
-          const me = document.getElementById('playerSelect').value;
-          if (payload.from !== me) {
-            channel.send({
-              type: 'broadcast',
-              event: 'state_sync',
-              payload: { state }
-            });
-          }
-        })
-        .on('broadcast', { event: 'state_sync' }, ({ payload }) => {
-          state = { ...defaultState, ...payload.state };
-          saveAndRender();
-        })
-        .on('broadcast', { event: 'reset' }, () => {
-          state = { ...defaultState };
-          saveAndRender();
-        })
-        .subscribe((status) => {
+        .subscribe(status => {
           if (status === 'SUBSCRIBED') {
-            isSubscribed = true;
-            saveAndRender();
-            if (hasSavedData) {
-              requestSync();
-            }
+            isConnected = true;
+            document.getElementById('pingDisplay').innerText = '接続完了！A / D / Space を押してみてください';
           }
         });
+
+      // 無料枠制限(秒間100件)を避けるため、約66ミリ秒(15fps)ごとに送信
+      setInterval(sendInput, 66);
+      requestAnimationFrame(gameLoop);
     }
 
-    function saveAndRender() {
-      sessionStorage.setItem('battle_save', JSON.stringify(state));
-      document.getElementById('p1Hp').innerText = state.p1Hp;
-      document.getElementById('p2Hp').innerText = state.p2Hp;
-      document.getElementById('battleLog').innerHTML = isSubscribed ? state.log : 'Supabaseに接続中...';
-      updateButtons();
-    }
+    function sendInput() {
+      if (!isConnected) return;
+      const role = document.getElementById('role').value;
+      let nextX = players[role].x;
 
-    function changeRole() {
-      sessionStorage.setItem('player_role', document.getElementById('playerSelect').value);
-      updateButtons();
-    }
+      if (keys.a) nextX -= 10;
+      if (keys.d) nextX += 10;
+      nextX = Math.max(0, Math.min(550, nextX));
 
-    function updateButtons() {
-      const me = document.getElementById('playerSelect').value;
-      const myMove = me === 'p1' ? state.p1Move : state.p2Move;
-      const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
-
-      document.querySelectorAll('#commands button').forEach(btn => {
-        btn.disabled = (!isSubscribed || myMove !== null || isGameOver);
-      });
-    }
-
-    document.getElementById('p1Hp').innerText = state.p1Hp;
-    document.getElementById('p2Hp').innerText = state.p2Hp;
-    updateButtons();
-
-    function chooseMove(moveName) {
-      if (!isSubscribed) return;
-      const me = document.getElementById('playerSelect').value;
-      if ((me === 'p1' && state.p1Move) || (me === 'p2' && state.p2Move)) return;
-
+      // ★自分の画面をすぐ動かさず、あえてサーバーを経由させてから動かす
       channel.send({
         type: 'broadcast',
-        event: 'select_move',
-        payload: { player: me, move: moveName }
+        event: 'sync',
+        payload: {
+          role: role,
+          x: nextX,
+          punching: keys.space,
+          sentAt: Date.now()
+        }
       });
     }
 
-    function resolveTurn() {
-      let logText = `【ターン${state.turn}】<br>`;
+    function gameLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      if (state.p1Move === 'たいあたり') { state.p2Hp -= 20; logText += 'P1の たいあたり！(20ダメ)<br>'; }
-      if (state.p1Move === '10まんボルト') { state.p2Hp -= 35; logText += 'P1の 10まんボルト！(35ダメ)<br>'; }
-      if (state.p1Move === 'かいふく') { state.p1Hp = Math.min(100, state.p1Hp + 25); logText += 'P1は HPを回復した！<br>'; }
+      // 地面
+      ctx.fillStyle = '#666';
+      ctx.fillRect(0, 260, 600, 40);
 
-      if (state.p2Move === 'たいあたり') { state.p1Hp -= 20; logText += 'P2の たいあたり！(20ダメ)<br>'; }
-      if (state.p2Move === '10まんボルト') { state.p1Hp -= 35; logText += 'P2の 10まんボルト！(35ダメ)<br>'; }
-      if (state.p2Move === 'かいふく') { state.p2Hp = Math.min(100, state.p2Hp + 25); logText += 'P2は HPを回復した！<br>'; }
+      // P1とP2を描画
+      ['p1', 'p2'].forEach(id => {
+        const p = players[id];
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 40, 60);
 
-      state.p1Hp = Math.max(0, state.p1Hp);
-      state.p2Hp = Math.max(0, state.p2Hp);
-
-      if (state.p1Hp === 0 && state.p2Hp === 0) logText += '<strong>引き分け！</strong>';
-      else if (state.p1Hp === 0) logText += '<strong>P2の勝利！</strong>';
-      else if (state.p2Hp === 0) logText += '<strong>P1の勝利！</strong>';
-
-      state.p1Move = null;
-      state.p2Move = null;
-      state.turn++;
-      state.log = logText;
-
-      saveAndRender();
-    }
-
-    function requestSync() {
-      if (!isSubscribed) return;
-      const me = document.getElementById('playerSelect').value;
-      channel.send({
-        type: 'broadcast',
-        event: 'sync_request',
-        payload: { from: me }
+        // パンチ判定（白い四角）
+        if (p.punching) {
+          ctx.fillStyle = '#fff';
+          const punchX = id === 'p1' ? p.x + 40 : p.x - 30;
+          ctx.fillRect(punchX, p.y + 15, 30, 15);
+        }
       });
-    }
 
-    function sendReset() {
-      if (!isSubscribed) return;
-      channel.send({ type: 'broadcast', event: 'reset' });
+      requestAnimationFrame(gameLoop);
     }
   </script>
 </body>
