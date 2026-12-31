@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>タミフルSQLゼロ＆ローカル保存！コマンドバトル</title>
+  <title>SQLゼロ＆ローカル保存！コマンドバトル</title>
   <style>
     body { font-family: sans-serif; max-width: 500px; margin: 40px auto; text-align: center; }
     .status { display: flex; justify-content: space-around; margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
@@ -44,9 +44,9 @@
     const SUPABASE_URL = 'YOUR_SUPABASE_URL';
     const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
 
-    // URL短縮を回避してSupabaseライブラリを確実に読み込む
+    // URL短縮を完全に回避してSupabaseライブラリを読み込む
     const sdkScript = document.createElement('script');
-    sdkScript.src = 'https://jsdelivr.net' + '/npm/@supabase/supabase-js@2';
+    sdkScript.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
     sdkScript.onload = startApp;
     document.head.appendChild(sdkScript);
 
