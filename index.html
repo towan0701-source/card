@@ -2,9 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>SQLゼロ＆ローカル保存！コマンドバトル</title>
-  <!-- 今度こそ省略なしの完全URL -->
-  <script src="https://unpkg.com"></script>
+  <title>タミフルSQLゼロ＆ローカル保存！コマンドバトル</title>
   <style>
     body { font-family: sans-serif; max-width: 500px; margin: 40px auto; text-align: center; }
     .status { display: flex; justify-content: space-around; margin: 20px 0; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
@@ -15,7 +13,7 @@
 </head>
 <body>
 
-  <h2>ミニ・モンスターバトル（ローリン検証済）</h2>
+  <h2>ミニ・モンスターバトル</h2>
 
   <div>
     あなたは：
@@ -43,9 +41,18 @@
 
   <script>
     // ★ここを自分のSupabaseの情報に書き換えてください
-    const SUPABASE_URL = 'https://eblwxigkxvxhrykmcboh.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_owmHoxtaRZaeHkf5UsWeuQ_7oSdCaUK';
-    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    const SUPABASE_URL = 'YOUR_SUPABASE_URL';
+    const SUPABASE_KEY = 'YOUR_SUPABASE_ANON_KEY';
+
+    // URL短縮を回避してSupabaseライブラリを確実に読み込む
+    const sdkScript = document.createElement('script');
+    sdkScript.src = 'https://jsdelivr.net' + '/npm/@supabase/supabase-js@2';
+    sdkScript.onload = startApp;
+    document.head.appendChild(sdkScript);
+
+    let supabaseClient;
+    let channel;
+    let isSubscribed = false;
 
     const defaultState = {
       p1Hp: 100,
@@ -56,13 +63,63 @@
       log: '技を選んでください！'
     };
 
-    let isSubscribed = false;
     const savedRaw = sessionStorage.getItem('battle_save');
     const hasSavedData = savedRaw !== null;
     let state = hasSavedData ? JSON.parse(savedRaw) : { ...defaultState };
 
     const savedRole = sessionStorage.getItem('player_role');
     if (savedRole) document.getElementById('playerSelect').value = savedRole;
+
+    function startApp() {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+      channel = supabaseClient.channel('pokemon-battle-room', {
+        config: { broadcast: { self: true } }
+      });
+
+      channel
+        .on('broadcast', { event: 'select_move' }, ({ payload }) => {
+          if (payload.player === 'p1') state.p1Move = payload.move;
+          if (payload.player === 'p2') state.p2Move = payload.move;
+
+          if (state.p1Move && state.p2Move) {
+            resolveTurn();
+          } else {
+            const me = document.getElementById('playerSelect').value;
+            if (payload.player === me) {
+              state.log = `${payload.move} を選択！相手の入力を待っています...`;
+            }
+            saveAndRender();
+          }
+        })
+        .on('broadcast', { event: 'sync_request' }, ({ payload }) => {
+          const me = document.getElementById('playerSelect').value;
+          if (payload.from !== me) {
+            channel.send({
+              type: 'broadcast',
+              event: 'state_sync',
+              payload: { state }
+            });
+          }
+        })
+        .on('broadcast', { event: 'state_sync' }, ({ payload }) => {
+          state = { ...defaultState, ...payload.state };
+          saveAndRender();
+        })
+        .on('broadcast', { event: 'reset' }, () => {
+          state = { ...defaultState };
+          saveAndRender();
+        })
+        .subscribe((status) => {
+          if (status === 'SUBSCRIBED') {
+            isSubscribed = true;
+            saveAndRender();
+            if (hasSavedData) {
+              requestSync();
+            }
+          }
+        });
+    }
 
     function saveAndRender() {
       sessionStorage.setItem('battle_save', JSON.stringify(state));
@@ -90,53 +147,6 @@
     document.getElementById('p1Hp').innerText = state.p1Hp;
     document.getElementById('p2Hp').innerText = state.p2Hp;
     updateButtons();
-
-    const channel = supabaseClient.channel('pokemon-battle-room', {
-      config: { broadcast: { self: true } }
-    });
-
-    channel
-      .on('broadcast', { event: 'select_move' }, ({ payload }) => {
-        if (payload.player === 'p1') state.p1Move = payload.move;
-        if (payload.player === 'p2') state.p2Move = payload.move;
-
-        if (state.p1Move && state.p2Move) {
-          resolveTurn();
-        } else {
-          const me = document.getElementById('playerSelect').value;
-          if (payload.player === me) {
-            state.log = `${payload.move} を選択！相手の入力を待っています...`;
-          }
-          saveAndRender();
-        }
-      })
-      .on('broadcast', { event: 'sync_request' }, ({ payload }) => {
-        const me = document.getElementById('playerSelect').value;
-        if (payload.from !== me) {
-          channel.send({
-            type: 'broadcast',
-            event: 'state_sync',
-            payload: { state }
-          });
-        }
-      })
-      .on('broadcast', { event: 'state_sync' }, ({ payload }) => {
-        state = { ...defaultState, ...payload.state };
-        saveAndRender();
-      })
-      .on('broadcast', { event: 'reset' }, () => {
-        state = { ...defaultState };
-        saveAndRender();
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          isSubscribed = true;
-          saveAndRender();
-          if (hasSavedData) {
-            requestSync();
-          }
-        }
-      });
 
     function chooseMove(moveName) {
       if (!isSubscribed) return;
