@@ -2,134 +2,417 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>Supabase 無理やり格ゲー実験</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SYNAPSE CLASH - オリジナルオンラインカード対戦</title>
   <style>
-    body { font-family: sans-serif; text-align: center; background: #111; color: #fff; }
-    canvas { background: #333; border: 2px solid #fff; margin-top: 20px; }
-    .info { color: #ffeb3b; font-size: 14px; margin-top: 10px; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      max-width: 720px;
+      margin: 20px auto;
+      text-align: center;
+      padding: 0 15px;
+    }
+    h1 { color: #38bdf8; letter-spacing: 2px; margin-bottom: 5px; font-size: 26px; }
+    .subtitle { color: #94a3b8; font-size: 13px; margin-bottom: 20px; }
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: #1e293b;
+      padding: 10px 20px;
+      border-radius: 10px;
+      margin-bottom: 15px;
+    }
+    .arena {
+      display: flex;
+      justify-content: space-between;
+      gap: 15px;
+      margin-bottom: 15px;
+    }
+    @media (max-width: 540px) {
+      .arena { flex-direction: column; }
+    }
+    .player-box {
+      flex: 1;
+      background: #1e293b;
+      padding: 15px;
+      border-radius: 12px;
+      border: 2px solid #334155;
+    }
+    .player-box.me { border-color: #38bdf8; }
+    .hp-bar-bg {
+      background: #334155;
+      height: 14px;
+      border-radius: 7px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    .hp-bar {
+      background: #22c55e;
+      height: 100%;
+      transition: width 0.3s, background 0.3s;
+    }
+    .en-dots { color: #facc15; font-weight: bold; font-size: 15px; }
+    .field-card {
+      margin-top: 10px;
+      padding: 10px;
+      background: #0f172a;
+      border-radius: 8px;
+      min-height: 45px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: #cbd5e1;
+      border: 1px dashed #475569;
+    }
+    .log-box {
+      background: #020617;
+      border: 1px solid #334155;
+      color: #e2e8f0;
+      padding: 12px;
+      border-radius: 10px;
+      min-height: 65px;
+      margin-bottom: 20px;
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .hand-area {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .card {
+      width: 150px;
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border: 2px solid #475569;
+      border-radius: 12px;
+      padding: 12px 10px;
+      cursor: pointer;
+      transition: transform 0.15s, border-color 0.15s;
+      text-align: left;
+      position: relative;
+    }
+    .card:hover:not(.disabled) {
+      transform: translateY(-6px);
+      border-color: #38bdf8;
+      box-shadow: 0 6px 15px rgba(56, 189, 248, 0.3);
+    }
+    .card.disabled { opacity: 0.4; cursor: not-allowed; }
+    .card-cost {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      background: #eab308;
+      color: #000;
+      font-weight: bold;
+      border-radius: 50%;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+    }
+    .card-type { font-size: 11px; color: #38bdf8; font-weight: bold; }
+    .card-name { font-size: 15px; font-weight: bold; margin: 4px 0; color: #fff; }
+    .card-desc { font-size: 11px; color: #94a3b8; line-height: 1.3; }
+    button.ctrl {
+      background: #334155;
+      color: #fff;
+      border: none;
+      padding: 8px 14px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    button.ctrl:hover { background: #475569; }
   </style>
 </head>
 <body>
-  <h2>Supabase Realtime 無理やり格ゲー実験</h2>
-  <div>
-    操作キャラ：
-    <select id="role">
-      <option value="p1">P1 (赤)</option>
-      <option value="p2">P2 (青)</option>
-    </select>
-    <span>｜ 操作：A・Dキーで移動 / Spaceキーでパンチ</span>
+
+  <h1>SYNAPSE CLASH</h1>
+  <div class="subtitle">心理戦×同時出しオンラインカードバトル</div>
+
+  <div class="top-bar">
+    <div>
+      あなたは：
+      <select id="playerSelect" onchange="changeRole()" style="padding: 4px; border-radius: 4px;">
+        <option value="p1">プレイヤー1 (青)</option>
+        <option value="p2">プレイヤー2 (赤)</option>
+      </select>
+    </div>
+    <div>TURN: <strong id="turnDisplay">1</strong></div>
+    <div>
+      <button class="ctrl" onclick="requestSync()">同期</button>
+      <button class="ctrl" onclick="sendReset()">リセット</button>
+    </div>
   </div>
-  <div class="info" id="pingDisplay">接続中...</div>
-  <canvas id="gameCanvas" width="600" height="300"></canvas>
+
+  <div class="arena">
+    <div class="player-box" id="boxP1">
+      <div><strong>PLAYER 1</strong> <span id="tagP1"></span></div>
+      <div class="hp-bar-bg"><div class="hp-bar" id="barP1" style="width: 100%;"></div></div>
+      <div>HP: <span id="hpP1">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP1">3</span></span></div>
+      <div class="field-card" id="fieldP1">待機中...</div>
+    </div>
+
+    <div class="player-box" id="boxP2">
+      <div><strong>PLAYER 2</strong> <span id="tagP2"></span></div>
+      <div class="hp-bar-bg"><div class="hp-bar" id="barP2" style="width: 100%;"></div></div>
+      <div>HP: <span id="hpP2">20</span> / 20 ｜ <span class="en-dots">⚡EN: <span id="enP2">3</span></span></div>
+      <div class="field-card" id="fieldP2">待機中...</div>
+    </div>
+  </div>
+
+  <div class="log-box" id="battleLog">Supabaseに接続中...</div>
+
+  <div style="margin-bottom: 8px; font-size: 13px; color: #cbd5e1;">▼ あなたの手札（1枚選んでセット）</div>
+  <div class="hand-area" id="handArea"></div>
 
   <script>
-    // ★自分のSupabaseのURLとKEYを入れてください
+    // ★ここを自分のSupabaseの情報に書き換えてください
     const SUPABASE_URL = 'https://eblwxigkxvxhrykmcboh.supabase.co';
     const SUPABASE_KEY = 'sb_publishable_owmHoxtaRZaeHkf5UsWeuQ_7oSdCaUK';
 
+    // URL短縮を回避してSupabase SDKを読み込む
     const sdkScript = document.createElement('script');
     sdkScript.src = 'https://' + 'cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-    sdkScript.onload = init;
+    sdkScript.onload = startApp;
     document.head.appendChild(sdkScript);
 
-    const canvas = document.getElementById('gameCanvas');
-    const ctx = canvas.getContext('2d');
-
-    // プレイヤーの状態
-    const players = {
-      p1: { x: 150, y: 200, color: '#ff5252', punching: false },
-      p2: { x: 400, y: 200, color: '#448aff', punching: false }
+    // カードマスターデータ（全6種）
+    const CARD_DB = {
+      strike:  { id: 'strike',  name: '⚔️ ストライク',     cost: 1, type: '打撃', desc: '相手に3ダメージ。ガードされると防がれる。' },
+      guard:   { id: 'guard',   name: '🛡️ イージスガード', cost: 1, type: '防御', desc: '打撃・崩し以外を防御。打撃を防ぐとEN+1！' },
+      break:   { id: 'break',   name: '💥 ガードブレイク', cost: 2, type: '崩し', desc: '相手に3ダメージ。相手がガード中なら6ダメージ！' },
+      overdrv: { id: 'overdrv', name: '⚡ オーバードライブ', cost: 4, type: '必殺', desc: 'ガード不能の7ダメージを与える極大レーザー。' },
+      charge:  { id: 'charge',  name: '🔋 エネルギー充填', cost: 0, type: '補助', desc: 'ENを+3回復する。このターンは無防備。' },
+      repair:  { id: 'repair',  name: '💚 ナノリペア',     cost: 2, type: '回復', desc: '自分のHPを5回復する。' }
     };
 
-    const keys = { a: false, d: false, space: false };
-    let channel;
-    let isConnected = false;
+    const DECK_TEMPLATE = ['strike', 'strike', 'guard', 'guard', 'break', 'break', 'overdrv', 'charge', 'repair'];
+    let supabaseClient, channel, isSubscribed = false;
 
-    window.addEventListener('keydown', e => {
-      if (e.key === 'a' || e.key === 'A') keys.a = true;
-      if (e.key === 'd' || e.key === 'D') keys.d = true;
-      if (e.code === 'Space') keys.space = true;
-    });
+    const defaultState = {
+      p1Hp: 20, p2Hp: 20,
+      p1En: 3,  p2En: 3,
+      p1Card: null, p2Card: null,
+      turn: 1,
+      log: '手札からカードを1枚選んでください！（毎ターンEN+2）'
+    };
 
-    window.addEventListener('keyup', e => {
-      if (e.key === 'a' || e.key === 'A') keys.a = false;
-      if (e.key === 'd' || e.key === 'D') keys.d = false;
-      if (e.code === 'Space') keys.space = false;
-    });
+    let myHand = JSON.parse(sessionStorage.getItem('sc_hand')) || drawInitialHand();
+    let state = JSON.parse(sessionStorage.getItem('sc_state')) || { ...defaultState };
+    const savedRole = sessionStorage.getItem('sc_role');
+    if (savedRole) document.getElementById('playerSelect').value = savedRole;
 
-    function init() {
-      const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-      channel = supabaseClient.channel('kakuge-experiment', {
-        config: { broadcast: { self: true } } // ★あえてサーバーを経由させて自分の操作遅延を体感する設定
-      });
+    function drawInitialHand() {
+      const hand = Array.from({ length: 4 }, () => DECK_TEMPLATE[Math.floor(Math.random() * DECK_TEMPLATE.length)]);
+      sessionStorage.setItem('sc_hand', JSON.stringify(hand));
+      return hand;
+    }
+
+    function startApp() {
+      supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      channel = supabaseClient.channel('synapse-clash-room', { config: { broadcast: { self: true } } });
 
       channel
-        .on('broadcast', { event: 'sync' }, ({ payload }) => {
-          // サーバーから返ってきた時間（遅延）を計算
-          const lag = Date.now() - payload.sentAt;
-          document.getElementById('pingDisplay').innerText = `サーバー往復遅延（ラグ）: 約 ${lag} ミリ秒（約 ${Math.round(lag / 16.6)} フレーム遅れ）`;
+        .on('broadcast', { event: 'play_card' }, ({ payload }) => {
+          if (payload.player === 'p1') state.p1Card = payload.cardId;
+          if (payload.player === 'p2') state.p2Card = payload.cardId;
 
-          // サーバーから届いた位置で上書き
-          players[payload.role].x = payload.x;
-          players[payload.role].punching = payload.punching;
+          if (state.p1Card && state.p2Card) {
+            resolveTurn();
+          } else {
+            const me = document.getElementById('playerSelect').value;
+            if (payload.player === me) {
+              state.log = `【${CARD_DB[payload.cardId].name}】を裏向きでセット！相手の選択を待っています...`;
+            }
+            saveAndRender();
+          }
         })
-        .subscribe(status => {
+        .on('broadcast', { event: 'sync_request' }, ({ payload }) => {
+          const me = document.getElementById('playerSelect').value;
+          if (payload.from !== me) {
+            channel.send({ type: 'broadcast', event: 'state_sync', payload: { state } });
+          }
+        })
+        .on('broadcast', { event: 'state_sync' }, ({ payload }) => {
+          state = { ...defaultState, ...payload.state };
+          saveAndRender();
+        })
+        .on('broadcast', { event: 'reset' }, () => {
+          state = { ...defaultState };
+          myHand = drawInitialHand();
+          saveAndRender();
+        })
+        .subscribe((status) => {
           if (status === 'SUBSCRIBED') {
-            isConnected = true;
-            document.getElementById('pingDisplay').innerText = '接続完了！A / D / Space を押してみてください';
+            isSubscribed = true;
+            saveAndRender();
           }
         });
-
-      // 無料枠制限(秒間100件)を避けるため、約66ミリ秒(15fps)ごとに送信
-      setInterval(sendInput, 66);
-      requestAnimationFrame(gameLoop);
     }
 
-    function sendInput() {
-      if (!isConnected) return;
-      const role = document.getElementById('role').value;
-      let nextX = players[role].x;
+    function selectCard(handIndex) {
+      if (!isSubscribed) return;
+      const me = document.getElementById('playerSelect').value;
+      if ((me === 'p1' && state.p1Card) || (me === 'p2' && state.p2Card)) return;
 
-      if (keys.a) nextX -= 10;
-      if (keys.d) nextX += 10;
-      nextX = Math.max(0, Math.min(550, nextX));
+      const cardId = myHand[handIndex];
+      const myEn = me === 'p1' ? state.p1En : state.p2En;
+      if (myEn < CARD_DB[cardId].cost) return;
 
-      // ★自分の画面をすぐ動かさず、あえてサーバーを経由させてから動かす
-      channel.send({
-        type: 'broadcast',
-        event: 'sync',
-        payload: {
-          role: role,
-          x: nextX,
-          punching: keys.space,
-          sentAt: Date.now()
+      myHand.splice(handIndex, 1);
+      myHand.push(DECK_TEMPLATE[Math.floor(Math.random() * DECK_TEMPLATE.length)]);
+      sessionStorage.setItem('sc_hand', JSON.stringify(myHand));
+
+      channel.send({ type: 'broadcast', event: 'play_card', payload: { player: me, cardId } });
+    }
+
+    function calcAction(attackerLabel, myCard, oppCard, myEn, myHp) {
+      let dmgToOpp = 0, text = '';
+      if (myCard === 'strike') {
+        if (oppCard === 'guard') {
+          text = `🛡️ 相手が${attackerLabel}のストライクを完全ガード！ `;
+        } else {
+          dmgToOpp = 3;
+          text = `⚔️ ${attackerLabel}のストライク！(3ダメ) `;
         }
+      } else if (myCard === 'break') {
+        if (oppCard === 'guard') {
+          dmgToOpp = 6;
+          text = `💥 ${attackerLabel}がガードを粉砕！！(特大6ダメ) `;
+        } else {
+          dmgToOpp = 3;
+          text = `💥 ${attackerLabel}のガードブレイク！(3ダメ) `;
+        }
+      } else if (myCard === 'overdrv') {
+        dmgToOpp = 7;
+        text = `⚡ ${attackerLabel}のオーバードライブ貫通！(7ダメ) `;
+      } else if (myCard === 'charge') {
+        myEn += 3;
+        text = `🔋 ${attackerLabel}はENを充填！ `;
+      } else if (myCard === 'repair') {
+        myHp = Math.min(20, myHp + 5);
+        text = `💚 ${attackerLabel}はHPを5回復！ `;
+      }
+
+      if (myCard === 'guard' && oppCard === 'strike') {
+        myEn += 1;
+      }
+      return { dmgToOpp, myEn, myHp, text };
+    }
+
+    function resolveTurn() {
+      const c1 = CARD_DB[state.p1Card], c2 = CARD_DB[state.p2Card];
+      state.p1En -= c1.cost;
+      state.p2En -= c2.cost;
+
+      const r1 = calcAction('P1', c1.id, c2.id, state.p1En, state.p1Hp);
+      const r2 = calcAction('P2', c2.id, c1.id, state.p2En, state.p2Hp);
+
+      state.p1En = r1.myEn;
+      state.p2En = r2.myEn;
+      state.p1Hp = Math.max(0, r1.myHp - r2.dmgToOpp);
+      state.p2Hp = Math.max(0, r2.myHp - r1.dmgToOpp);
+
+      let log = `<strong>【TURN ${state.turn}】</strong> P1:${c1.name} vs P2:${c2.name}<br>${r1.text}${r2.text}`;
+
+      if (state.p1Hp === 0 && state.p2Hp === 0) {
+        log += `<br><strong style="color:#facc15;">▶ ダブルKO！引き分け！</strong>`;
+      } else if (state.p1Hp === 0) {
+        log += `<br><strong style="color:#f87171;">▶ PLAYER 2 の勝利！</strong>`;
+      } else if (state.p2Hp === 0) {
+        log += `<br><strong style="color:#38bdf8;">▶ PLAYER 1 の勝利！</strong>`;
+      } else {
+        state.p1En = Math.min(10, state.p1En + 2);
+        state.p2En = Math.min(10, state.p2En + 2);
+      }
+
+      state.p1Card = null;
+      state.p2Card = null;
+      state.turn++;
+      state.log = log;
+      saveAndRender();
+    }
+
+    function saveAndRender() {
+      sessionStorage.setItem('sc_state', JSON.stringify(state));
+      const me = document.getElementById('playerSelect').value;
+
+      document.getElementById('boxP1').className = 'player-box' + (me === 'p1' ? ' me' : '');
+      document.getElementById('boxP2').className = 'player-box' + (me === 'p2' ? ' me' : '');
+      document.getElementById('tagP1').innerText = me === 'p1' ? '(あなた)' : '';
+      document.getElementById('tagP2').innerText = me === 'p2' ? '(あなた)' : '';
+
+      document.getElementById('turnDisplay').innerText = state.turn;
+      document.getElementById('hpP1').innerText = state.p1Hp;
+      document.getElementById('hpP2').innerText = state.p2Hp;
+      document.getElementById('enP1').innerText = state.p1En;
+      document.getElementById('enP2').innerText = state.p2En;
+
+      updateHpBar('barP1', state.p1Hp);
+      updateHpBar('barP2', state.p2Hp);
+
+      document.getElementById('fieldP1').innerText = state.p1Card ? (me === 'p1' ? `セット済: ${CARD_DB[state.p1Card].name}` : '🂠 セット完了！') : '選択中...';
+      document.getElementById('fieldP2').innerText = state.p2Card ? (me === 'p2' ? `セット済: ${CARD_DB[state.p2Card].name}` : '🂠 セット完了！') : '選択中...';
+      document.getElementById('battleLog').innerHTML = isSubscribed ? state.log : 'Supabaseに接続中...';
+
+      const handArea = document.getElementById('handArea');
+      handArea.innerHTML = '';
+      const myEn = me === 'p1' ? state.p1En : state.p2En;
+      const alreadyPicked = (me === 'p1' && state.p1Card) || (me === 'p2' && state.p2Card);
+      const isGameOver = state.p1Hp <= 0 || state.p2Hp <= 0;
+
+      myHand.forEach((cardId, idx) => {
+        const c = CARD_DB[cardId];
+        const canPlay = isSubscribed && !alreadyPicked && !isGameOver && (myEn >= c.cost);
+        const div = document.createElement('div');
+        div.className = 'card' + (canPlay ? '' : ' disabled');
+        div.innerHTML = `
+          <div class="card-cost">${c.cost}</div>
+          <div class="card-type">${c.type}</div>
+          <div class="card-name">${c.name}</div>
+          <div class="card-desc">${c.desc}</div>
+        `;
+        if (canPlay) div.onclick = () => selectCard(idx);
+        handArea.appendChild(div);
       });
     }
 
-    function gameLoop() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // 地面
-      ctx.fillStyle = '#666';
-      ctx.fillRect(0, 260, 600, 40);
-
-      // P1とP2を描画
-      ['p1', 'p2'].forEach(id => {
-        const p = players[id];
-        ctx.fillStyle = p.color;
-        ctx.fillRect(p.x, p.y, 40, 60);
-
-        // パンチ判定（白い四角）
-        if (p.punching) {
-          ctx.fillStyle = '#fff';
-          const punchX = id === 'p1' ? p.x + 40 : p.x - 30;
-          ctx.fillRect(punchX, p.y + 15, 30, 15);
-        }
-      });
-
-      requestAnimationFrame(gameLoop);
+    function updateHpBar(id, hp) {
+      const bar = document.getElementById(id);
+      const pct = (hp / 20) * 100;
+      bar.style.width = pct + '%';
+      bar.style.background = pct > 50 ? '#22c55e' : (pct > 25 ? '#eab308' : '#ef4444');
     }
+
+    function changeRole() {
+      sessionStorage.setItem('sc_role', document.getElementById('playerSelect').value);
+      saveAndRender();
+    }
+
+    function requestSync() {
+      if (isSubscribed) {
+        channel.send({ type: 'broadcast', event: 'sync_request', payload: { from: document.getElementById('playerSelect').value } });
+      }
+    }
+
+    function sendReset() {
+      if (isSubscribed) {
+        channel.send({ type: 'broadcast', event: 'reset' });
+      }
+    }
+
+    saveAndRender();
   </script>
 </body>
 </html>
